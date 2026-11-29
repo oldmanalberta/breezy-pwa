@@ -42,6 +42,7 @@
     <div class="hero-place">
       <h1 id="place-name">—</h1>
       <p id="place-sub">Loading…</p>
+      <div id="place-sun" class="place-sun"></div>
     </div>
 
     <div class="hero-main">
@@ -119,9 +120,10 @@
   <div class="setting">
     <label>Accent colour <span id="accent-name" class="setting-val"></span></label>
     <div class="seg swatches" id="seg-accent" role="radiogroup" aria-label="Accent colour"></div>
-    <p class="tiny pad sw-head">Palettes · the colour changes with the weather</p>
+    <p class="tiny pad sw-head">Palettes · five colours, each with the same job in every palette</p>
     <div class="seg swatches palettes" id="seg-palette" role="radiogroup" aria-label="Colour palettes"></div>
-    <p class="tiny pad" style="margin-top:8px">Used for charts, highlights and selected buttons. Sky changes with the weather, as before.</p>
+    <div class="pal-roles" id="pal-roles" hidden></div>
+    <p class="tiny pad" style="margin-top:8px">An accent colour changes buttons, headings and charts. A palette also colours the sky, the cards, and highs and lows; the last swatch is yours to set. Sky follows the weather, as before.</p>
   </div>
   <div class="setting">
     <label>Weather source</label>

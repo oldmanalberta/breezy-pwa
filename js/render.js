@@ -74,6 +74,33 @@ export function alertsMarkup(data) {
     + '<button class="alert-drop-close" data-close-alerts>Close</button>';
 }
 
+/* ── smooth trend lines ──────────────────────────────
+   Monotone cubic through each reading (Fritsch–Carlson, as d3's
+   curveMonotoneX): a smooth bend through every point, but never overshooting
+   between two of them, so the line can't dip below the low it is labelled
+   with or invent a peak that wasn't forecast. `pts` is the "x,y x,y" string
+   the charts already build for a polyline. */
+export function smoothPath(pts) {
+  const P = (typeof pts === 'string' ? pts.split(' ').filter(Boolean).map((q) => q.split(',').map(Number)) : pts);
+  if (!P.length) return '';
+  if (P.length < 3) return 'M' + P.map(([x, y]) => `${x},${y}`).join('L');
+  const n = P.length, h = [], s = [], m = new Array(n);
+  for (let i = 0; i < n - 1; i++) { h[i] = P[i + 1][0] - P[i][0]; s[i] = h[i] ? (P[i + 1][1] - P[i][1]) / h[i] : 0; }
+  m[0] = s[0]; m[n - 1] = s[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    if (s[i - 1] * s[i] <= 0) { m[i] = 0; continue; }
+    const p = (s[i - 1] * h[i] + s[i] * h[i - 1]) / (h[i - 1] + h[i]);
+    m[i] = (Math.sign(s[i - 1]) + Math.sign(s[i])) * Math.min(Math.abs(s[i - 1]), Math.abs(s[i]), 0.5 * Math.abs(p));
+  }
+  const f = (v) => +v.toFixed(1);
+  let d = `M${f(P[0][0])},${f(P[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const dx = h[i] / 3;
+    d += `C${f(P[i][0] + dx)},${f(P[i][1] + m[i] * dx)} ${f(P[i + 1][0] - dx)},${f(P[i + 1][1] - m[i + 1] * dx)} ${f(P[i + 1][0])},${f(P[i + 1][1])}`;
+  }
+  return d;
+}
+
 /* ── hourly, with the temperature curve Breezy draws ── */
 const popLvl = (p) => (p >= 60 ? 'lv2' : p >= 30 ? 'lv1' : 'lv0');
 
@@ -109,7 +136,7 @@ export function hourlyCard(data) {
     <div class="hourly-wrap">
       <div style="width:${total}px">
         <svg class="spark" width="${total}" height="${H}" viewBox="0 0 ${total} ${H}">
-          <polyline points="${pts}" fill="none" stroke="var(--hi-line, var(--accent-ink))" stroke-width="2.5"
+          <path d="${smoothPath(pts)}" fill="none" stroke="var(--hi-line, var(--accent-ink))" stroke-width="2.5"
                     stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
           ${labels}
         </svg>
@@ -235,7 +262,7 @@ function rangeChart(days, mode, W) {
     const labels = days.map((d, i) => get(d) == null ? '' :
       `<text x="${x(i)}" y="${(y(get(d)) + dy).toFixed(1)}" text-anchor="middle"
          font-size="${FS}" font-weight="600" class="${cls}-t">${esc(mode.fmt(get(d)))}</text>`).join('');
-    return `<polyline points="${pts}" fill="none" stroke-width="2.5"
+    return `<path d="${smoothPath(pts)}" fill="none" stroke-width="2.5"
               stroke-linecap="round" stroke-linejoin="round" class="${cls}"/>${labels}`;
   };
 
@@ -692,6 +719,8 @@ function moonEvents(frac) {
  * where the sun is now, and whether the moon is up at all.
  */
 const DEG = Math.PI / 180;
+const COMPASS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const compass8 = (az) => COMPASS8[Math.round(((az % 360) + 360) % 360 / 45) % 8];
 const days2000 = (d) => d.getTime() / 86400000 - 10957.5;
 
 function equatorial(lonEcl, latEcl, n) {
@@ -728,7 +757,10 @@ function skyPos(eq, n, lat, lon) {
   const H0 = Math.abs(cosH0) > 1 ? (cosH0 > 1 ? 0 : Math.PI) : Math.acos(cosH0);
   let h = Math.atan2(Math.sin(H), Math.cos(H));          // wrap to ±π
   const t = H0 ? 0.5 + h / (2 * H0) : 0.5;
-  return { alt, t };
+  // compass bearing, degrees clockwise from true north
+  const az = (Math.atan2(-Math.cos(eq.dec) * Math.sin(H),
+    Math.sin(eq.dec) * Math.cos(la) - Math.cos(eq.dec) * Math.cos(H) * Math.sin(la)) / DEG + 360) % 360;
+  return { alt, t, az };
 }
 
 export function sunCard(data) {
@@ -737,8 +769,12 @@ export function sunCard(data) {
 
   const now = Date.now();
   const t = Math.min(1, Math.max(0, (now - sunrise.getTime()) / (sunset.getTime() - sunrise.getTime())));
-  const W = 300, H = 92, r = 118;
-  const cx = W / 2, cy = H + 26;
+  /* The whole arc, horizon to horizon, with room above it for the sun's rays.
+     It used to be cropped 26px above the horizon, which hid the sun and moon
+     for their first and last hour of the day — and with the moon pointer,
+     left an arrow aiming at nothing. */
+  const W = 300, r = 118;
+  const cx = W / 2, cy = r + 16, H = cy + 12;
   const ang = Math.PI * (1 - t);
   const px = cx + Math.cos(ang) * r, py = cy - Math.sin(ang) * r;
 
@@ -755,14 +791,36 @@ export function sunCard(data) {
     return [cx + Math.cos(a) * r, cy - Math.sin(a) * r];
   };
 
-  let sunUp = true, sunXY = [px, py], moonXY = null;
+  let sunUp = true, sunXY = [px, py], moonXY = null, moonT = null, moon = null;
   if (lat != null && lon != null) {
     const n = days2000(new Date(now));
     const s = skyPos(sunEq(n), n, lat, lon);
     sunUp = s.alt > -0.05;
     if (sunUp) sunXY = onArc(s.t);
-    const m = skyPos(moonEq(n), n, lat, lon);
-    if (m.alt > -0.05) moonXY = onArc(m.t);
+    moon = skyPos(moonEq(n), n, lat, lon);
+    if (moon.alt > -0.05) { moonT = Math.min(1, Math.max(0, moon.t)); moonXY = onArc(moonT); }
+  }
+
+  /* Which way to look for the moon. An arrow inside the arc points straight
+     out at the moon along the radius, so it turns with the moon as it
+     climbs and sets, with the compass point and bearing beside it. */
+  const moonDir = moon ? compass8(moon.az) : '';
+  let moonPointer = '';
+  if (moonXY) {
+    const a = Math.PI * (1 - moonT);
+    const ux = Math.cos(a), uy = -Math.sin(a);              // outward, toward the moon
+    const tip = r - 17, tail = r - 33;
+    const tx = cx + ux * tip, ty = cy + uy * tip, bx = cx + ux * tail, by = cy + uy * tail;
+    const deg = Math.atan2(uy, ux) / DEG;                  // svg rotation for the head
+    let lx = cx + ux * (r - 48), ly = cy + uy * (r - 48) + 4;
+    ly = Math.min(ly, H - 4);
+    const anchor = ux > 0.35 ? 'end' : ux < -0.35 ? 'start' : 'middle';
+    moonPointer = `
+      <g class="moon-ptr">
+        <line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M0,0 L-6,-3.5 L-6,3.5 Z" transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) rotate(${deg.toFixed(1)})"/>
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}">${moonDir} ${Math.round(moon.az)}°</text>
+      </g>`;
   }
 
   const [sx, sy] = sunXY;
@@ -783,7 +841,7 @@ export function sunCard(data) {
   const moonGlyph = moonXY ? `
     <g transform="translate(${moonXY[0].toFixed(1)} ${moonXY[1].toFixed(1)})">
       <circle r="11" fill="#0b1420" opacity=".18"/>
-      <g transform="translate(-8 -8) scale(.516)">${moonSvg(frac, 31)}</g>
+      <g transform="translate(-8 -8) scale(${(16 / 31).toFixed(4)})">${moonSvg(frac, 31).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
     </g>` : '';
 
   return card('Sun & moon', G.sun, `
@@ -793,7 +851,7 @@ export function sunCard(data) {
               fill="none" stroke="var(--outline)" stroke-width="2.5" stroke-dasharray="4 5"/>
         <path d="M${cx - r} ${cy} A${r} ${r} 0 0 1 ${px.toFixed(1)} ${py.toFixed(1)}"
               fill="none" stroke="var(--accent-ink)" stroke-width="3" stroke-linecap="round"/>
-        ${moonGlyph}${sunGlyph}
+        ${moonPointer}${moonGlyph}${sunGlyph}
       </svg>
       <div class="sun-times">
         <div>Sunrise<b>${timeLabel(sunrise, data.tz)}</b></div>
@@ -805,7 +863,7 @@ export function sunCard(data) {
       <div class="moon-disc">${moonSvg(frac)}</div>
       <div class="moon-info">
         <b>${name}</b>
-        <span>${Math.round(illum * 100)}% lit</span>
+        <span>${Math.round(illum * 100)}% lit${moon ? ` · ${moonXY ? `in the ${moonDir}, ${Math.round(moon.alt / DEG)}° up` : 'below the horizon'}` : ''}</span>
         <div class="moon-next"><em>${ev.next}</em> in ${ev.in}</div>
         <div class="moon-other">${ev.other} in ${ev.otherIn}</div>
       </div>
@@ -1023,7 +1081,7 @@ export function historyCard(data, opts = {}) {
     const labels = days.map((d, i) => d[key] == null ? '' :
       `<text x="${x(i)}" y="${(y(d[key]) + dy).toFixed(1)}" text-anchor="middle"
          font-size="${FS}" font-weight="600" fill="currentColor">${esc(temp(d[key]))}</text>`).join('');
-    return `<polyline points="${pts}" fill="none" stroke="var(--on-surface-var)" stroke-width="2.5"
+    return `<path d="${smoothPath(pts)}" fill="none" stroke="var(--on-surface-var)" stroke-width="2.5"
               stroke-linecap="round" stroke-linejoin="round" class="${cls}"/>${labels}`;
   };
 
@@ -1091,7 +1149,7 @@ function monthlyChart(h) {
                              .filter(Boolean).join(' ');
     const line = (arr, cls, extra = '') => {
       const pts = path(arr);
-      return pts ? `<polyline points="${pts}" fill="none" stroke-width="2.5"
+      return pts ? `<path d="${smoothPath(pts)}" fill="none" stroke-width="2.5"
         stroke-linecap="round" stroke-linejoin="round" class="${cls}" ${extra}/>` : '';
     };
     /* Label this year's months; the months it hasn't reached yet fall back to

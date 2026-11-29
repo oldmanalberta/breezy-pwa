@@ -97,12 +97,11 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 @property --sky-1 { syntax: '<color>'; inherits: true; initial-value: #3B76BE; }
 @property --sky-2 { syntax: '<color>'; inherits: true; initial-value: #6A9CCF; }
 @property --sky-3 { syntax: '<color>'; inherits: true; initial-value: #A6C4DE; }
-:root { transition: --sky-1 1.6s ease, --sky-2 1.6s ease, --sky-3 1.6s ease; }
+/* the sky's colours are faded frame by frame in app.js (fadeSky) */
 
 .sky {
   position: fixed; inset: 0;
   background: linear-gradient(170deg, var(--sky-1) 0%, var(--sky-2) 46%, var(--sky-3) 100%);
-  transition: background 900ms var(--ease);
   z-index: 0;
 }
 .sky canvas { width: 100%; height: 100%; display: block; }
@@ -148,6 +147,13 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   transition: background 160ms var(--ease);
 }
 .hero-place p:active { background: rgba(255, 255, 255, .18); }
+.place-sun {
+  display: flex; justify-content: center; gap: 16px; margin-top: 1px;
+  font-size: 0.75rem; font-weight: 400; opacity: .85;
+}
+.place-sun:empty { display: none; }
+.place-sun span { display: inline-flex; align-items: center; gap: 5px; }
+.place-sun svg { width: 1.15em; height: 1.15em; flex: none; }
 
 .icon-btn {
   flex: none; width: 42px; height: 42px; padding: 9px;
@@ -518,6 +524,10 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 
 /* sun arc */
 .sun-arc { position: relative; }
+/* the pointer from inside the arc to the moon, with its compass bearing */
+.moon-ptr line { stroke: var(--on-surface-var); }
+.moon-ptr path { fill: var(--on-surface-var); }
+.moon-ptr text { fill: var(--on-surface); font-size: 0.6875rem; font-weight: 700; letter-spacing: .02em; }
 .sun-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.8125rem; color: var(--on-surface-var); }
 .sun-times b { display: block; color: var(--on-surface); font-size: 0.9375rem; font-weight: 600; }
 
@@ -657,6 +667,25 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .sw-head { margin: 10px 0 4px; }
 .seg.swatches.palettes { grid-template-columns: repeat(5, 1fr); }
 .seg.swatches.palettes button::before { width: calc(100% - 14px); height: 22px; border-radius: 11px; }
+.seg.swatches.palettes button { position: relative; }
+/* the custom palette gets a row of its own, labelled, under the ten presets */
+.seg.swatches.palettes button.pal-custom { grid-column: 1 / -1; }
+.seg.swatches.palettes button.pal-custom::after {
+  content: 'Custom'; position: absolute; font-weight: 700; font-size: 0.75rem; color: #fff;
+  letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.7); pointer-events: none;
+}
+
+/* the five jobs, listed under the swatches */
+.pal-roles { margin-top: 10px; background: var(--surface-2); border-radius: var(--r-lg); padding: 6px 10px; }
+.pal-role { display: grid; grid-template-columns: 18px 34px 1fr; align-items: center; gap: 10px; padding: 6px 0; }
+.pal-role + .pal-role { border-top: 1px solid var(--outline); }
+.pal-n { font-size: 0.75rem; font-weight: 700; color: var(--on-surface-var); text-align: center; }
+.pal-chip { position: relative; width: 34px; height: 34px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); overflow: hidden; }
+.pal-chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.pal-roles.editing .pal-chip { box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 0 0 2px var(--accent-ink); }
+.pal-txt b { display: block; font-size: 0.8438rem; font-weight: 600; }
+.pal-txt em { display: block; font-style: normal; font-size: 0.7188rem; color: var(--on-surface-var); }
+.pal-tip { margin: 6px 0 4px; }
 
 /* ── aurora ───────────────────────────────────────── */
 .au-now { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }

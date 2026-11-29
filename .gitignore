@@ -17,3 +17,5 @@ node_modules/
 www/
 breezy-ios.tgz
 .claude/commit-msg.txt
+tools/commit-msg.txt
+tools/_to_delete_*

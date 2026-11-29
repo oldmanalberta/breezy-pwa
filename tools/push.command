@@ -7,6 +7,7 @@ rm -f .git/index.lock .git/HEAD.lock .git/objects/maintenance.lock .git/objects/
 git add -A
 if ! git diff --cached --quiet; then
   MSG=".claude/commit-msg.txt"
+  [ -s "tools/commit-msg.txt" ] && MSG="tools/commit-msg.txt"
   if [ -s "$MSG" ]; then
     git -c user.name="HJ" -c user.email="jackson.henry.a@pm.me" commit -q -F "$MSG" && rm -f "$MSG"
   else

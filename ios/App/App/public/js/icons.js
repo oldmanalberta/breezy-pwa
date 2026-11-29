@@ -230,35 +230,49 @@ export const TINTS = {
   spurple: { name: 'Solid purple', dark: '#B44DF0', light: '#8E2FC4' },
 };
 
-/* Palettes: sets of colours that work together, from which the accent is
-   picked to suit the weather, the way Sky follows it. Each condition has a
-   mood (a hue to aim for, or "grey" for the muted ones); the palette colour
-   closest to it wins, then it is lightened for dark mode and deepened for
-   light mode until it reads at 4.5:1 on the cards, so any palette stays
-   legible whatever it contains. */
-/* roles: which colour of the palette does which job, by index:
-   [sky, cards, high line, high text, low line, low text, calm, medium, risky].
-   Hand-picked per palette so each one reads as a set rather than a shuffle. */
+/* Palettes: five colours each, always in the same order, and each position
+   has the same job in every palette — so "colour 4" is the highs in Dusk,
+   in Coast and in one you make yourself. The jobs, left to right:
+
+     1  Sky     the hero gradient behind the temperature, and the status bar
+     2  Cards   the wash on every card and tile
+     3  Accent  headings, buttons, Today / Now, links, chance of rain
+     4  Highs   high temperatures — lines and numbers — and warnings
+     5  Lows    low temperatures — lines and numbers
+
+   Colours 3–5 are text, so each is lightened for dark mode and deepened for
+   light mode until it reads at 4.5:1 on the cards; any palette, including a
+   custom one, stays legible whatever it contains. */
+export const PALETTE_ROLES = [
+  { key: 'sky',    name: 'Sky',    hint: 'Background behind the temperature' },
+  { key: 'card',   name: 'Cards',  hint: 'Tint on cards and tiles' },
+  { key: 'accent', name: 'Accent', hint: 'Headings, buttons, Today, chance of rain' },
+  { key: 'hi',     name: 'Highs',  hint: 'High temperatures and warnings' },
+  { key: 'lo',     name: 'Lows',   hint: 'Low temperatures' },
+];
+
 export const PALETTES = {
-  dusk:    { name: 'Dusk',    colors: ['#13205C', '#F5CF7E', '#9ABDBE', '#847E8A'], roles: [0, 2, 1, 1, 2, 2, 2, 3, 1] },
-  retro:   { name: 'Retro',   colors: ['#10304F', '#3C5A90', '#60C9A5', '#E95E4A', '#BA2B53'], roles: [0, 1, 3, 4, 1, 2, 2, 3, 4] },
-  sage:    { name: 'Sage',    colors: ['#CFD48A', '#8E9C5E', '#2F4D45', '#9EAFA2', '#A4764F', '#807B6E'], roles: [2, 3, 4, 4, 2, 1, 3, 0, 4] },
-  pastel:  { name: 'Pastel',  colors: ['#D9667A', '#C0D6F0', '#C6D9C4', '#B8BAD2'], roles: [3, 1, 0, 0, 1, 3, 2, 3, 0] },
-  garden:  { name: 'Garden',  colors: ['#3F5A6B', '#D9565C', '#F2DD73', '#719563', '#E8BED3'], roles: [0, 3, 2, 4, 0, 0, 3, 2, 1] },
-  prairie: { name: 'Prairie', colors: ['#D2C88A', '#5E676A', '#6B3A1E', '#9C8746', '#5C5B39'], roles: [1, 0, 3, 2, 1, 4, 4, 3, 2] },
-  peach:   { name: 'Peach',   colors: ['#D2E1CC', '#FAFDE6', '#FCFCB5', '#C0937F', '#D3A262'], roles: [3, 1, 4, 3, 0, 0, 0, 2, 3] },
-  forest:  { name: 'Forest',  colors: ['#C4AE7C', '#4F331C', '#2B3329', '#464E27', '#5E5B3A'], roles: [2, 3, 0, 0, 4, 3, 3, 0, 1] },
-  coast:   { name: 'Coast',   colors: ['#2E6E75', '#93C3BF', '#FDEFC8', '#FBE46A', '#EF9C7B'], roles: [0, 1, 4, 4, 0, 1, 1, 3, 4] },
-  sunset:  { name: 'Sunset',  colors: ['#9A1D6C', '#3F86A5', '#EEB04F', '#E06C30', '#C9E8C0'], roles: [0, 4, 2, 3, 1, 1, 4, 2, 3] },
+  dusk:    { name: 'Dusk',    colors: ['#13205C', '#847E8A', '#9ABDBE', '#F5CF7E', '#7E8FD8'] },
+  retro:   { name: 'Retro',   colors: ['#10304F', '#3C5A90', '#60C9A5', '#E95E4A', '#6FA8DC'] },
+  sage:    { name: 'Sage',    colors: ['#2F4D45', '#9EAFA2', '#CFD48A', '#A4764F', '#8FB0B5'] },
+  pastel:  { name: 'Pastel',  colors: ['#6F72A8', '#C6D9C4', '#C0D6F0', '#D9667A', '#9DB8E0'] },
+  garden:  { name: 'Garden',  colors: ['#3F5A6B', '#719563', '#F2DD73', '#D9565C', '#8FB7D9'] },
+  prairie: { name: 'Prairie', colors: ['#5E676A', '#D2C88A', '#9C8746', '#B4552D', '#7F9AA6'] },
+  peach:   { name: 'Peach',   colors: ['#8A6455', '#FAE8D6', '#D3A262', '#E07A5F', '#8FB59B'] },
+  forest:  { name: 'Forest',  colors: ['#2B3329', '#464E27', '#C4AE7C', '#C2783F', '#7FA08A'] },
+  coast:   { name: 'Coast',   colors: ['#2E6E75', '#93C3BF', '#FBE46A', '#EF9C7B', '#6FB7C9'] },
+  sunset:  { name: 'Sunset',  colors: ['#9A1D6C', '#3F86A5', '#EEB04F', '#E06C30', '#9FD0C8'] },
+  custom:  { name: 'Custom',  colors: ['#1B2A4A', '#5A6B80', '#8AB4F8', '#F5A25D', '#7FB3EA'], custom: true },
 };
 
-const MOOD = {
-  clear: 45, mainlyclear: 45, partly: 200, wind: 165,
-  drizzle: 205, rain: 210, heavyrain: 215, rainshower: 205,
-  freezing: 190, sleet: 190, snow: 195, heavysnow: 195, snowshower: 195,
-  thunder: 325, thunderrain: 325, hail: 300,
-  cloudy: 'grey', overcast: 'grey', fog: 'grey', haze: 'grey', smoke: 'grey',
-};
+/* The custom palette's colours live in the settings; the app hands them in
+   here at boot and whenever they are edited. */
+export function setCustomPalette(colors) {
+  if (Array.isArray(colors) && colors.length === 5 && colors.every((c) => /^#[0-9a-f]{6}$/i.test(c))) {
+    PALETTES.custom.colors = colors.map((c) => c.toUpperCase());
+  }
+}
+
 
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const rgbHex = (rgb) => '#' + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -287,45 +301,26 @@ function readable(hex, bg, up) {
   return rgbHex(hslRgb([h, s, l]));
 }
 
-function pickFromPalette(colors, condition, night) {
-  const want = night && (condition === 'clear' || condition === 'mainlyclear') ? 230 : MOOD[condition] ?? 210;
-  let best = colors[0], score = Infinity;
-  for (const c of colors) {
-    const rgb = hexRgb(c), [h, , l] = rgbHsl(rgb);
-    const chroma = Math.max(...rgb) - Math.min(...rgb);   // how colourful, unlike HSL's saturation, which flatters pastels
-    const edge = l > 0.93 || l < 0.08 ? 0.6 : 0;          // near-white or near-black make poor accents
-    const sc = want === 'grey'
-      ? chroma + edge
-      : Math.min(Math.abs(h - want), 360 - Math.abs(h - want)) / 180 + (1 - chroma) * 0.6 + edge;
-    if (sc < score) { score = sc; best = c; }
-  }
-  return best;
-}
-
-const ROLE_NAMES = ['sky', 'card', 'hiLine', 'hiText', 'loLine', 'loText', 'calm', 'mid', 'risk'];
-
 /* A palette's colours by job. sky and card come back raw (they are washes,
-   not text); the rest come as { dark, light } pairs that read at 4.5:1 on
-   the cards in each mode. */
+   not text); accent, hi and lo come as { dark, light } pairs that read at
+   4.5:1 on the cards in each mode. */
 export function paletteRoles(key) {
   const p = PALETTES[key];
-  if (!p?.roles) return null;
-  const out = {};
-  ROLE_NAMES.forEach((name, i) => {
-    const c = p.colors[p.roles[i]];
-    out[name] = i < 2 ? c : { dark: readable(c, '#171B22', true), light: readable(c, '#FFFFFF', false) };
-  });
-  return out;
+  if (!p) return null;
+  const [sky, card, accent, hi, lo] = p.colors;
+  const ink = (c) => ({ dark: readable(c, '#171B22', true), light: readable(c, '#FFFFFF', false) });
+  return { sky, card, accent: ink(accent), hi: ink(hi), lo: ink(lo) };
 }
 
 /* The accent pair for a setting: { dark, light } (dark-mode and light-mode
-   ink), or null for Sky, which follows the hero's own accent. */
-export function accentFor(key, condition = 'cloudy', night = false) {
+   ink), or null for Sky, which follows the hero's own accent. A palette's
+   accent is always its third colour. */
+export function accentFor(key) {
   const t = TINTS[key];
   if (t?.dark) return { dark: t.dark, light: t.light };
   const p = PALETTES[key];
   if (!p) return null;
-  const c = pickFromPalette(p.colors, condition, night);
+  const c = p.colors[2];
   return { dark: readable(c, '#1E232C', true), light: readable(c, '#EEF2F7', false), base: c };
 }
 
@@ -336,11 +331,16 @@ export function sky(key, night) {
   return { g, accent };
 }
 
-/* which particle effect the canvas should draw */
-export function fxKind(key) {
+/* which particle effect the canvas should draw. Night matters for a clear
+   sky only: stars after dark, the sun's glow by day (it used to be stars at
+   noon too). */
+export function fxKind(key, night = false) {
   if (['rain', 'heavyrain', 'drizzle', 'rainshower', 'thunderrain'].includes(key)) return 'rain';
-  if (['snow', 'heavysnow', 'snowshower', 'sleet', 'freezing'].includes(key)) return 'snow';
-  if (['clear', 'mainlyclear'].includes(key)) return 'stars';
-  if (['fog', 'haze', 'smoke'].includes(key)) return 'fog';
+  if (['snow', 'heavysnow', 'snowshower'].includes(key)) return 'snow';
+  if (['sleet', 'freezing'].includes(key)) return 'sleet';
+  if (key === 'hail') return 'hail';
+  if (['clear', 'mainlyclear'].includes(key)) return night ? 'stars' : 'sun';
+  if (key === 'fog') return 'fog';
+  if (['haze', 'smoke'].includes(key)) return 'haze';
   return 'clouds';
 }

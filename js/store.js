@@ -9,7 +9,8 @@ const DEFAULTS = {
   wind: 'kmh',
   source: 'auto',
   fx: 'on',
-  accent: 'blue',          // key into TINTS in icons.js; 'sky' follows the weather
+  accent: 'blue',          // key into TINTS or PALETTES in icons.js; 'sky' follows the weather
+  customPalette: null,     // five #RRGGBB, in role order, for the Custom palette
   mapTheme: 'terrain',     // radar base map key, see BASEMAPS in radar.js
   /* Renderer for the radar overlay: 'images' | 'flow'.
      Deliberately a new key rather than reusing radarFlow — that one already

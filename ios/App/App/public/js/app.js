@@ -3,16 +3,51 @@
 import { state, set, save, addPlace, removePlace, activePlace, cacheWeather, readCache } from './store.js';
 import { loadWeather } from './sources/index.js';
 import { geocode, flagOf } from './sources/openmeteo.js';
-import { icon, sky, fxKind, TINTS, PALETTES, accentFor, paletteRoles } from './icons.js';
-import { startFx, stopFx } from './fx.js';
+import { icon, sky, fxKind, TINTS, PALETTES, PALETTE_ROLES, accentFor, paletteRoles, setCustomPalette } from './icons.js';
+import { startFx, stopFx, fadeOutFx } from './fx.js';
 import { createRadar } from './radar.js';
 import { fetchHistory } from './sources/history.js';
 import { renderCards, alertsMarkup, temp, timeLabel, CARDS, DEFAULT_ORDER, normalizeOrder } from './render.js';
-import { publishWidget } from './native.js';
+import { publishWidget, setChrome } from './native.js';
 import { fetchAurora, auroraCached, localChance } from './aurora.js';
 import { headsUp } from './headsup.js';
 
 const $ = (s) => document.querySelector(s);
+
+/* ── the sky's colour, faded ─────────────────────────
+   Moving to another place or a weather update eases the sky's gradient
+   across instead of swapping it. Done frame by frame from whatever is on
+   screen at that moment, so a new update arriving mid-fade simply carries
+   on from there — no jump back to either end. (A CSS transition on the
+   colour variables did this on paper, but WebKit didn't reliably animate
+   them, and an interrupted one restarted from a jump.) */
+const SKY_FADE_MS = 2400;
+const hexRgb3 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+let skyNow = null, skyAnim = null;
+
+function fadeSky(target) {
+  const root = document.documentElement.style;
+  const to = target.map(hexRgb3);
+  const put = (cols) => cols.forEach((c, i) => root.setProperty(`--sky-${i + 1}`, `rgb(${c.map(Math.round).join(',')})`));
+  cancelAnimationFrame(skyAnim);
+  // first paint, or the app is in the background where frames don't run: no fade
+  if (!skyNow || document.hidden) { skyNow = to; put(to); return; }
+  const from = skyNow.map((c) => [...c]);
+  if (from.every((c, i) => c.every((v, k) => Math.abs(v - to[i][k]) < 1))) return;
+  const t0 = performance.now();
+  const step = (ts) => {
+    const f = Math.min(1, (ts - t0) / SKY_FADE_MS);
+    const e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;   // ease in and out
+    skyNow = from.map((c, i) => c.map((v, k) => v + (to[i][k] - v) * e));
+    put(skyNow);
+    if (f < 1) skyAnim = requestAnimationFrame(step);
+  };
+  skyAnim = requestAnimationFrame(step);
+}
+
+/* half a sun on the horizon, with an arrow up for sunrise and down for sunset */
+const SUN_GLYPH = (up) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18h20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><path d="M7 18a5 5 0 0 1 10 0z"/><path d="${up ? 'M12 3v6M9.2 5.6 12 3l2.8 2.6' : 'M12 3v6M9.2 6.4 12 9l2.8-2.6'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+const SUN_UP = SUN_GLYPH(true), SUN_DOWN = SUN_GLYPH(false);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 
 let current = null;      // last rendered payload
@@ -89,11 +124,17 @@ function fxOpts(data) {
   const c = data?.current ?? {}, ll = data?.coords;
   const a = auroraCached();
   return {
-    condition: c.condition, night: !!c.night, temp: c.temp, month: new Date().getMonth() + 1,
+    condition: c.condition, night: !!c.night, temp: c.temp, wind: c.windSpeed,
+    month: new Date().getMonth() + 1, day: new Date().getDate(),
     lat: ll?.lat, aurora: a?.ovation && ll ? localChance(a.ovation, ll.lat, ll.lon)?.chance ?? 0 : 0,
   };
 }
-const runFx = () => current && startFx($('#fx'), fxKind(current.current.condition), state.fx === 'on', fxOpts(current));
+/* The effect is drawn from fresh weather only. A cached or offline forecast
+   can be hours old — last night's snow over this morning's clear sky — so
+   until the fetch for this place has landed the sky stays still. */
+let fxFreshFor = null;
+const runFx = () => current && fxFreshFor === activePlace()?.id
+  && startFx($('#fx'), fxKind(current.current.condition, current.current.night), state.fx === 'on', fxOpts(current));
 
 function paintHeadsUp(data) {
   const el = $('#hero-quote');
@@ -356,7 +397,7 @@ function mixHex(hex, target, t) {
 function applyAccent() {
   const root = document.documentElement.style;
   const c = current?.current ?? {};
-  const tint = accentFor(state.accent, c.condition, c.night);   // palettes follow the weather
+  const tint = accentFor(state.accent);                          // a palette's accent is its colour 3
   if (tint) {
     root.setProperty('--accent', tint.dark);
     root.setProperty('--accent-dark', tint.light);
@@ -368,18 +409,21 @@ function applyAccent() {
   applyPaletteCards();
 }
 
-/* With a palette chosen, each colour has one job everywhere: a wash on the
-   cards, highs and lows (their lines and their numbers), and a calm, medium
-   and risky colour for the status words and percentages. The CSS reads
-   these as variables with the accent as the fallback, so without a palette
-   nothing changes. Written as a small stylesheet so both modes are covered. */
-const ROLE_VARS = { hiLine: '--hi-line', hiText: '--hi-text', loLine: '--lo-line', loText: '--lo-text', calm: '--calm', mid: '--mid', risk: '--risk' };
+/* With a palette chosen, each of its five colours has one job everywhere
+   (see PALETTE_ROLES in icons.js): 1 the sky, 2 the card wash, 3 the accent,
+   4 highs and warnings, 5 lows. The CSS reads 4 and 5 as variables with the
+   accent as the fallback, so without a palette nothing changes. Written as a
+   small stylesheet so both light and dark modes are covered. */
 function applyPaletteCards() {
   const r = paletteRoles(state.accent);
   let el = document.getElementById('pal-style');
   if (!r) { if (el) el.textContent = ''; return; }
   if (!el) { el = document.createElement('style'); el.id = 'pal-style'; document.head.append(el); }
-  const vars = (mode) => Object.entries(ROLE_VARS).map(([k, v]) => `${v}:${r[k][mode]};`).join('');
+  const vars = (mode) => [
+    `--hi-line:${r.hi[mode]}`, `--hi-text:${r.hi[mode]}`,
+    `--lo-line:${r.lo[mode]}`, `--lo-text:${r.lo[mode]}`,
+    `--calm:${r.accent[mode]}`, `--mid:${r.hi[mode]}`, `--risk:${r.hi[mode]}`,
+  ].join(';') + ';';
   el.textContent = `:root{${vars('dark')}--pal-card:${r.card};--lo-op:.9;}
 @media (prefers-color-scheme: light){:root{${vars('light')}}}
 #cards > .card{background:color-mix(in srgb,var(--pal-card) 9%,var(--surface));}
@@ -387,8 +431,8 @@ function applyPaletteCards() {
 #cards .tile.warn{background:color-mix(in srgb,var(--risk) 16%,var(--surface-2));}`;
 }
 
-/* The palette's sky colour, deepened so white text still reads, blended
-   into the weather's own gradient: strongest at the top, fading out. */
+/* Colour 1, deepened so white text still reads, blended into the weather's
+   own gradient: strongest at the top, fading out. */
 function paletteSky(g) {
   const r = paletteRoles(state.accent);
   if (!r) return g;
@@ -403,12 +447,11 @@ function paint(data, place, stale = false) {
   const { g: weatherSky, accent } = sky(c.condition, c.night);
   const g = paletteSky(weatherSky);
   const root = document.documentElement.style;
-  root.setProperty('--sky-1', g[0]);
-  root.setProperty('--sky-2', g[1]);
-  root.setProperty('--sky-3', g[2]);
+  fadeSky(g);
   root.setProperty('--sky-accent', accent);
   applyAccent();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', g[0]);
+  setChrome(g[0], SKY_FADE_MS);
 
   $('#place-name').textContent = place.name;
   const bits = [];
@@ -423,6 +466,14 @@ function paint(data, place, stale = false) {
   else if (checked && issued && checked - issued > 5 * 60e3) bits.push(`Checked ${timeLabel(checked, place.tz)} · ${data.source?.short ?? 'data'} from ${timeLabel(issued, place.tz)}`);
   else bits.push(`Updated ${timeLabel(checked ?? issued, place.tz)}`);
   fadeSet($('#place-sub'), bits.join(' · '));
+
+  /* Sunrise and sunset under the update line, the two times people most
+     often open a weather app to check on a dark morning or evening. */
+  const sr = data.sun?.sunrise, ss = data.sun?.sunset;
+  const ok = (d) => d instanceof Date && !isNaN(d);
+  $('#place-sun').innerHTML = ok(sr) && ok(ss) ? `
+    <span>${SUN_UP}${timeLabel(sr, place.tz)}</span>
+    <span>${SUN_DOWN}${timeLabel(ss, place.tz)}</span>` : '';
 
   renderDots();
   paintAlertBanner(data);
@@ -460,7 +511,14 @@ function paint(data, place, stale = false) {
   $('#source-line').textContent = `Data from ${srcBits.join(' ')}`;
 
   paintHeadsUp(data);
-  startFx($('#fx'), fxKind(c.condition), state.fx === 'on', fxOpts(data));
+  if (!stale) {
+    fxFreshFor = place.id;
+    startFx($('#fx'), fxKind(c.condition, c.night), state.fx === 'on', fxOpts(data));
+  } else if (fxFreshFor !== place.id) {
+    // showing a saved forecast for a different place: let the old sky go
+    fxFreshFor = null;
+    fadeOutFx();
+  }
 
   /* The Home Screen widget shows the starred location, or whatever the app
      last painted when nothing is starred. */
@@ -495,6 +553,7 @@ async function refreshWidgetPlace(force = false) {
 function skeleton(place) {
   $('#place-name').textContent = place?.name ?? 'Breezy';
   $('#place-sub').textContent = 'Fetching forecast…';
+  $('#place-sun').innerHTML = '';
   $('#hero-temp').innerHTML = `--<span class="deg">°</span>`;
   $('#hero-cond').textContent = '';
   $('#hero-range').textContent = '';
@@ -538,6 +597,7 @@ async function refresh({ silent = false, force = false } = {}) {
 function showEmpty() {
   $('#place-name').textContent = 'Breezy';
   $('#place-sub').textContent = 'Add a location to begin';
+  $('#place-sun').innerHTML = '';
   $('#hero-temp').innerHTML = `--<span class="deg">°</span>`;
   $('#cards').innerHTML = `<section class="card"><p style="margin:0 0 14px;color:var(--on-surface-var)">
     No location yet. Search for a city or use your current position.</p>
@@ -779,19 +839,70 @@ function wire() {
   $('#seg-accent').innerHTML = Object.entries(TINTS).map(([k, t]) => `
     <button data-v="${k}" role="radio" aria-label="${t.name}" title="${t.name}"
       style="--sw:${t.dark ?? 'conic-gradient(#FFC44D 0 25%, #8EC5F5 0 50%, #9BB8E8 0 75%, #BFE0F5 0)'}"></button>`).join('');
-  $('#seg-palette').innerHTML = Object.entries(PALETTES).map(([k, p]) => `
-    <button data-v="${k}" role="radio" aria-label="${p.name} palette" title="${p.name}"
-      style="--sw:linear-gradient(90deg, ${p.colors.map((c, i, a) => `${c} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(', ')})"></button>`).join('');
+  const stripes = (cols) => `linear-gradient(90deg, ${cols.map((c, i, a) => `${c} ${i / a.length * 100}% ${(i + 1) / a.length * 100}%`).join(', ')})`;
+  const paintPalettes = () => {
+    $('#seg-palette').innerHTML = Object.entries(PALETTES).map(([k, p]) => `
+      <button data-v="${k}" role="radio" aria-label="${p.name} palette" title="${p.name}"
+        class="${p.custom ? 'pal-custom' : ''}" style="--sw:${stripes(p.colors)}"></button>`).join('');
+  };
+  paintPalettes();
+
+  /* What each of the five colours does, under the palettes — numbered the
+     way they sit in every swatch — with the chosen palette's colour beside
+     each, and a colour well per role when the palette is Custom. */
+  const paintRoles = () => {
+    const p = PALETTES[state.accent];
+    const box = $('#pal-roles');
+    if (!p) { box.hidden = true; return; }
+    box.hidden = false;
+    box.classList.toggle('editing', !!p.custom);
+    box.innerHTML = PALETTE_ROLES.map((r, i) => `
+      <label class="pal-role">
+        <span class="pal-n">${i + 1}</span>
+        <span class="pal-chip" style="background:${p.colors[i]}">
+          ${p.custom ? `<input type="color" value="${p.colors[i]}" data-role="${i}" aria-label="${r.name} colour">` : ''}
+        </span>
+        <span class="pal-txt"><b>${r.name}</b><em>${r.hint}</em></span>
+      </label>`).join('') + (p.custom ? '<p class="tiny pad pal-tip">Tap a colour to change it. Text colours are adjusted automatically so they stay readable.</p>' : '');
+  };
   const accentName = () => { $('#accent-name').textContent = TINTS[state.accent]?.name ?? (PALETTES[state.accent] ? `${PALETTES[state.accent].name} palette` : ''); };
   const markAccent = () => $$('#seg-accent button, #seg-palette button').forEach((b) => {
     b.classList.toggle('on', b.dataset.v === state.accent);
     b.setAttribute('aria-checked', b.dataset.v === state.accent);
   });
   accentName();
-  const pickAccent = () => { accentName(); applyAccent(); markAccent(); refreshWidgetPlace(true); };
+  const repaintColours = () => {
+    applyAccent();
+    if (current) {
+      // the sky and the cards both change with the palette, not just the accent
+      const y = window.scrollY; paint(current, activePlace()); window.scrollTo(0, y);
+    }
+  };
+  const pickAccent = () => { accentName(); markAccent(); paintRoles(); repaintColours(); refreshWidgetPlace(true); };
   seg('#seg-accent', 'accent', pickAccent);
-  seg('#seg-palette', 'accent', pickAccent);
+  // palette buttons are rebuilt when the custom one is edited, so delegate
+  $('#seg-palette').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    set('accent', b.dataset.v);
+    pickAccent();
+  });
+  let colourTimer;
+  $('#pal-roles').addEventListener('input', (e) => {
+    const inp = e.target.closest('input[data-role]');
+    if (!inp) return;
+    const cols = [...PALETTES.custom.colors];
+    cols[Number(inp.dataset.role)] = inp.value;
+    setCustomPalette(cols);
+    set('customPalette', PALETTES.custom.colors);
+    inp.parentElement.style.background = inp.value;
+    paintPalettes(); markAccent();
+    // the colour well fires continuously while dragging; repaint once it settles
+    clearTimeout(colourTimer);
+    colourTimer = setTimeout(() => { repaintColours(); refreshWidgetPlace(true); }, 150);
+  });
   markAccent();
+  paintRoles();
 
   renderOrder();
   $('#order-list').addEventListener('click', (e) => {
@@ -936,6 +1047,7 @@ async function boot() {
      you. Same reasoning as the radar opening on precipitation. */
   if (state.dailyMode !== 'conditions') set('dailyMode', 'conditions');
 
+  setCustomPalette(state.customPalette);
   applyTextScale();
   applyAccent();
   trackViewport();

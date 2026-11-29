@@ -63,7 +63,43 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "WidgetBridge"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setChrome", returnType: CAPPluginReturnPromise),
     ]
+
+    /// Paint the native layers behind the web page — the window, the web
+    /// view and its scroll view — with the sky's top colour, so nothing the
+    /// system draws around the page (the status-bar strip, a rubber-band
+    /// overscroll) can show a different colour from the hero.
+    @objc func setChrome(_ call: CAPPluginCall) {
+        guard let hex = call.getString("color"),
+              let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else {
+            call.reject("color missing")
+            return
+        }
+        let colour = UIColor(red: CGFloat((v >> 16) & 0xFF) / 255,
+                             green: CGFloat((v >> 8) & 0xFF) / 255,
+                             blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        // eased over the same time as the page's own sky fade
+        let duration = call.getDouble("duration") ?? 0
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { return }
+            let apply = {
+                vc.view.backgroundColor = colour
+                vc.view.window?.backgroundColor = colour
+                if let wv = self.bridge?.webView {
+                    wv.backgroundColor = colour
+                    wv.scrollView.backgroundColor = colour
+                }
+            }
+            if duration > 0 {
+                UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState], animations: apply)
+            } else {
+                apply()
+            }
+            self.bridge?.webView?.underPageBackgroundColor = colour
+            call.resolve()
+        }
+    }
 
     @objc func publish(_ call: CAPPluginCall) {
         guard let json = call.getString("json") else {
@@ -104,5 +140,34 @@ class BreezyViewController: CAPBridgeViewController {
     override open func viewDidLoad() {
         super.viewDidLoad()
         registerBreezyPlugins(from: "viewDidLoad")
+        pinWebViewEdgeToEdge()
+    }
+
+    override open func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        pinWebViewEdgeToEdge()
+    }
+
+    /// The page draws its own sky under the status bar (viewport-fit=cover
+    /// plus env(safe-area-inset-top) in the CSS), so the web view has to run
+    /// to the very top of the screen with no inset of its own. Built against
+    /// the iOS 26 SDK, the scroll view started adding the safe area back as a
+    /// content inset and drawing an edge effect over it, which pushed the page
+    /// down and left a strip of plain background colour above the hero.
+    private func pinWebViewEdgeToEdge() {
+        guard let wv = webView else { return }
+        if wv.frame != view.bounds, wv !== view {
+            wv.frame = view.bounds
+            wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        }
+        let sv = wv.scrollView
+        sv.contentInsetAdjustmentBehavior = .never
+        if sv.contentInset != .zero { sv.contentInset = .zero }
+        sv.automaticallyAdjustsScrollIndicatorInsets = false
+        if #available(iOS 26.0, *) {
+            sv.topEdgeEffect.isHidden = true
+            sv.bottomEdgeEffect.isHidden = true
+        }
+        wv.isOpaque = false
     }
 }

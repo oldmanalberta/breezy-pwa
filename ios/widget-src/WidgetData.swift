@@ -26,6 +26,8 @@ struct Forecast: Codable {
         var lo: Int?
         var condition: String
         var pop: Int?
+        var sunrise: Date? = nil
+        var sunset: Date? = nil
     }
 
     var v: Int
@@ -38,6 +40,9 @@ struct Forecast: Codable {
     var daily: [Day]
     var alert: String?
     var accent: [UInt32]?
+    var inkHi: [UInt32]?      // palette colour 4, [light, dark]
+    var inkLo: [UInt32]?      // palette colour 5
+    var palSky: UInt32?       // palette colour 1, blended into the small widget's sky
     var lat: Double?
     var lon: Double?
     /// When the app last wrote this snapshot, and when the widget last
@@ -137,6 +142,8 @@ struct Forecast: Codable {
             var temperature_2m_max: [Double?]
             var temperature_2m_min: [Double?]
             var precipitation_probability_max: [Double?]?
+            var sunrise: [Double?]?
+            var sunset: [Double?]?
         }
         var timezone: String?
         var current: Cur
@@ -155,7 +162,7 @@ struct Forecast: Codable {
             .init(name: "longitude", value: String(lon)),
             .init(name: "current", value: "temperature_2m,apparent_temperature,weather_code,is_day"),
             .init(name: "hourly", value: "temperature_2m,weather_code,precipitation_probability,is_day"),
-            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"),
             .init(name: "timezone", value: tz ?? "auto"),
             .init(name: "timeformat", value: "unixtime"),
             .init(name: "forecast_days", value: "8"),
@@ -190,7 +197,9 @@ struct Forecast: Codable {
             Day(d: Date(timeIntervalSince1970: t), label: nil,
                 hi: r(at(D.temperature_2m_max, i)), lo: r(at(D.temperature_2m_min, i)),
                 condition: Wmo.key(at(D.weather_code, i) ?? 3),
-                pop: r(at(D.precipitation_probability_max, i)))
+                pop: r(at(D.precipitation_probability_max, i)),
+                sunrise: at(D.sunrise, i).map { Date(timeIntervalSince1970: $0) },
+                sunset: at(D.sunset, i).map { Date(timeIntervalSince1970: $0) })
         }
         next.daily = days
         next.daily = Array(next.days(from: now).prefix(7))

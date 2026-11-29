@@ -8,7 +8,7 @@
 
 import { state } from './store.js';
 import { toF } from './render.js';
-import { accentFor } from './icons.js';
+import { accentFor, paletteRoles } from './icons.js';
 
 const cap = () => (typeof window !== 'undefined' ? window.Capacitor : null);
 
@@ -69,12 +69,20 @@ export function widgetPayload(data, place) {
       lo: t(d.lo),
       condition: d.condition ?? 'cloudy',
       pop: round(d.pop),
+      sunrise: iso(d.sunrise),
+      sunset: iso(d.sunset),
     })),
     alert: data.alerts?.[0]?.title ?? null,
     // [light, dark] ink as 0xRRGGBB; absent for 'sky', where the widget keeps its own
     accent: (() => {
-      const a = accentFor(state.accent, data.current?.condition, data.current?.night);
+      const a = accentFor(state.accent);
       return a ? [a.light, a.dark].map((h) => parseInt(h.slice(1), 16)) : null;
+    })(),
+    // palette colours 4 and 5 — highs and lows — the same jobs as in the app
+    ...(() => {
+      const r = paletteRoles(state.accent);
+      const pair = (x) => [x.light, x.dark].map((h) => parseInt(h.slice(1), 16));
+      return r ? { inkHi: pair(r.hi), inkLo: pair(r.lo), palSky: parseInt(r.sky.slice(1), 16) } : {};
     })(),
   };
 }
@@ -109,4 +117,13 @@ export function publishWidget(data, place, { force = false } = {}) {
       })
       .catch((e) => tell(`Widget publish failed: ${e?.message ?? e}`));
   } catch (e) { tell(`Widget publish failed: ${e?.message ?? e}`); }
+}
+
+/* Match the native background to the sky's top colour (see setChrome in
+   AppDelegate.swift). Only sent when it changes. */
+let lastChrome = null;
+export function setChrome(color, duration = 0) {
+  if (!isNative() || !color || color === lastChrome) return;
+  lastChrome = color;
+  callNative('WidgetBridge', 'setChrome', { color, duration: duration / 1000 }).catch(() => { lastChrome = null; });
 }
