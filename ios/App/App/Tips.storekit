@@ -1,0 +1,24 @@
+{
+  "identifier" : "6F1C2A3B",
+  "nonRenewingSubscriptions" : [ ],
+  "products" : [
+    {
+      "displayPrice" : "1.99", "familyShareable" : false, "internalID" : "6754000001",
+      "localizations" : [ { "description" : "A small thank-you to the developer.", "displayName" : "Small tip", "locale" : "en_US" } ],
+      "productID" : "ca.oldmanalberta.breezy.tip.small", "referenceName" : "Small tip", "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99", "familyShareable" : false, "internalID" : "6754000002",
+      "localizations" : [ { "description" : "A medium thank-you to the developer.", "displayName" : "Medium tip", "locale" : "en_US" } ],
+      "productID" : "ca.oldmanalberta.breezy.tip.medium", "referenceName" : "Medium tip", "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99", "familyShareable" : false, "internalID" : "6754000003",
+      "localizations" : [ { "description" : "A large thank-you to the developer.", "displayName" : "Large tip", "locale" : "en_US" } ],
+      "productID" : "ca.oldmanalberta.breezy.tip.large", "referenceName" : "Large tip", "type" : "Consumable"
+    }
+  ],
+  "settings" : { },
+  "subscriptionGroups" : [ ],
+  "version" : { "major" : 2, "minor" : 0 }
+}

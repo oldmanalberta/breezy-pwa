@@ -130,6 +130,7 @@ class BreezyViewController: CAPBridgeViewController {
         if registered { return }
         registered = true
         bridge.registerPluginInstance(WidgetBridgePlugin())
+        bridge.registerPluginInstance(TipJarPlugin())
         print("Breezy: WidgetBridge registered from \(stage)")
     }
 
@@ -169,5 +170,86 @@ class BreezyViewController: CAPBridgeViewController {
             sv.bottomEdgeEffect.isHidden = true
         }
         wv.isOpaque = false
+    }
+}
+
+// MARK: - Tip jar
+//
+// "Support the developer" in Settings. Tips are consumable in-app purchases,
+// which is the only way App Review allows an app to take tips (guideline
+// 3.1.1). The product IDs must match TIP_IDS in js/support.js and the
+// consumables set up in App Store Connect (or Tips.storekit for local tests).
+
+import StoreKit
+
+@objc(TipJarPlugin)
+public class TipJarPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TipJarPlugin"
+    public let jsName = "TipJar"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "products", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
+    ]
+
+    private var updates: Task<Void, Never>?
+
+    override public func load() {
+        // A purchase interrupted earlier (app closed, Ask to Buy approved
+        // later) arrives here; finishing it tells the App Store it was handled.
+        updates = Task.detached {
+            for await result in Transaction.updates {
+                if case .verified(let transaction) = result {
+                    await transaction.finish()
+                }
+            }
+        }
+    }
+
+    deinit { updates?.cancel() }
+
+    @objc func products(_ call: CAPPluginCall) {
+        let ids = call.getArray("ids", String.self) ?? []
+        Task {
+            do {
+                let found = try await Product.products(for: ids)
+                call.resolve(["products": found.map {
+                    ["id": $0.id, "title": $0.displayName, "price": $0.displayPrice]
+                }])
+            } catch {
+                call.reject("Could not load tips: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @objc func purchase(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else {
+            call.reject("id missing")
+            return
+        }
+        Task {
+            do {
+                guard let product = try await Product.products(for: [id]).first else {
+                    call.reject("Tip not found")
+                    return
+                }
+                switch try await product.purchase() {
+                case .success(let verification):
+                    guard case .verified(let transaction) = verification else {
+                        call.reject("Purchase could not be verified")
+                        return
+                    }
+                    await transaction.finish()
+                    call.resolve(["status": "success"])
+                case .pending:
+                    call.resolve(["status": "pending"])
+                case .userCancelled:
+                    call.resolve(["status": "cancelled"])
+                @unknown default:
+                    call.resolve(["status": "cancelled"])
+                }
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
     }
 }

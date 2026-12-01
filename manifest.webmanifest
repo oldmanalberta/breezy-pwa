@@ -1,6 +1,6 @@
 {
-  "name": "Breezy",
-  "short_name": "Breezy",
+  "name": "Maple Weather",
+  "short_name": "Maple",
   "description": "Weather with Environment and Climate Change Canada and Open-Meteo sources.",
   "start_url": "./index.html",
   "scope": "./",

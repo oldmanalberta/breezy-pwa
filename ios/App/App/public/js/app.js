@@ -11,6 +11,7 @@ import { renderCards, alertsMarkup, temp, timeLabel, CARDS, DEFAULT_ORDER, norma
 import { publishWidget, setChrome } from './native.js';
 import { fetchAurora, auroraCached, localChance } from './aurora.js';
 import { headsUp } from './headsup.js';
+import { initSupport } from './support.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -551,7 +552,7 @@ async function refreshWidgetPlace(force = false) {
 }
 
 function skeleton(place) {
-  $('#place-name').textContent = place?.name ?? 'Breezy';
+  $('#place-name').textContent = place?.name ?? 'Maple Weather';
   $('#place-sub').textContent = 'Fetching forecast…';
   $('#place-sun').innerHTML = '';
   $('#hero-temp').innerHTML = `--<span class="deg">°</span>`;
@@ -595,7 +596,7 @@ async function refresh({ silent = false, force = false } = {}) {
 }
 
 function showEmpty() {
-  $('#place-name').textContent = 'Breezy';
+  $('#place-name').textContent = 'Maple Weather';
   $('#place-sub').textContent = 'Add a location to begin';
   $('#place-sun').innerHTML = '';
   $('#hero-temp').innerHTML = `--<span class="deg">°</span>`;
@@ -833,6 +834,7 @@ function wire() {
   seg('#seg-source', 'source', () => { current = null; refresh(); });
   seg('#seg-fx', 'fx', runFx);
   seg('#seg-maptheme', 'mapTheme', () => { if (current) paint(current, activePlace()); });
+  initSupport(toast);
   seg('#seg-radarrender', 'radarRender');
   seg('#seg-radardebug', 'radarDebug');
   seg('#seg-textsize', 'textSize', applyTextScale);

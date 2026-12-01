@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<title>Breezy</title>
+<title>Maple Weather</title>
 
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="stylesheet" href="./css/app.css">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Breezy">
+<meta name="apple-mobile-web-app-title" content="Maple Weather">
 <link rel="apple-touch-icon" href="./icons/icon-180.png">
 <meta name="theme-color" content="#1b2a4a">
 </head>
@@ -67,7 +67,7 @@
     <div id="cards"></div>
     <footer class="attrib">
       <p id="source-line">—</p>
-      <p class="tiny">Breezy PWA · a personal build inspired by Breezy Weather</p>
+      <p class="tiny">Maple Weather</p>
     </footer>
   </section>
 </main>
@@ -143,11 +143,12 @@
   <div class="setting">
     <label>Radar base map</label>
     <div class="seg col" id="seg-maptheme">
-      <button data-v="terrain" class="on">Terrain <em>Roads, towns and relief</em></button>
-      <button data-v="streets">Streets <em>Road detail, light background</em></button>
-      <button data-v="satellite">Satellite <em>Aerial imagery</em></button>
-      <button data-v="light">Light <em>Minimal, pale</em></button>
-      <button data-v="dark">Dark <em>Minimal, dark</em></button>
+      <button data-v="terrain" class="on">Base map <em>Roads and towns · Natural Resources Canada</em></button>
+      <button data-v="streets">Topo <em>Contours, trails and names · Natural Resources Canada</em></button>
+      <button data-v="canvec">CanVec <em>Most detail: wells, cutlines, trails · zoom in to see it · Natural Resources Canada</em></button>
+      <button data-v="light">Relief <em>Coloured elevation · Natural Resources Canada</em></button>
+      <button data-v="satellite">Satellite <em>Cloud-free Sentinel-2 imagery · EOX</em></button>
+      <button data-v="dark">Dark <em>The base map, dimmed for night</em></button>
     </div>
   </div>
   <div class="setting">
@@ -168,7 +169,12 @@
     <label>Card order</label>
     <div id="order-list" class="order"></div>
   </div>
-  <p class="tiny pad">Data © Environment and Climate Change Canada (Open Government Licence – Canada) and Open-Meteo (CC BY 4.0).</p>
+  <div class="setting" id="support" hidden>
+    <label>Support the developer</label>
+    <p class="tiny pad" style="margin:0 0 8px">Maple Weather is free, with no ads and no tracking. If it helps you, a tip covers the developer account and keeps it going.</p>
+    <div class="seg support" id="support-buttons"></div>
+  </div>
+  <p class="tiny pad">Data © Environment and Climate Change Canada and Natural Resources Canada (Open Government Licence – Canada), Open-Meteo (CC BY 4.0). Satellite imagery: Sentinel-2 cloudless 2016 by EOX (CC BY 4.0).</p>
 </aside>
 
 <!-- ── Radar (full screen, built by js/radar.js) ───── -->

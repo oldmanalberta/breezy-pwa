@@ -1,6 +1,6 @@
 {
   "appId": "ca.oldmanalberta.breezy",
-  "appName": "Breezy",
+  "appName": "Maple Weather",
   "webDir": "www",
   "ios": {
     "contentInset": "never",

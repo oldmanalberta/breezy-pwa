@@ -96,7 +96,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 6) {
             WxIcon(key: "partly", size: 36)
-            Text("Open Breezy once to fill this in").font(Aileron.regular(12)).multilineTextAlignment(.center)
+            Text("Open Maple Weather once to fill this in").font(Aileron.regular(12)).multilineTextAlignment(.center)
         }
         .foregroundStyle(theme.inkVar)
         .padding()

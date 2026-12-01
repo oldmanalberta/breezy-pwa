@@ -190,44 +190,85 @@ function legendRamps(layer) {
 }
 
 /* ── base maps ────────────────────────────────────────
-   Plain light/dark tiles are clean but nearly featureless under radar, so the
-   default is a terrain map that actually shows roads and towns — the reference
-   you need to tell where a cell is heading. */
+   Government of Canada map services from Natural Resources Canada (the same
+   GeoGratis WMS endpoints TilePack uses), under the Open Government Licence –
+   Canada, which allows commercial use with attribution. They are WMS, so each
+   256 px map tile is asked for as a Web Mercator bbox, at the device pixel
+   ratio so roads stay crisp on a retina screen. They cover Canada only; outside
+   it the map shows the plain background. Satellite has no national Government
+   of Canada equivalent, so it uses EOX's 2016 Sentinel-2 cloudless mosaic,
+   which is CC BY 4.0 (any use, with credit). */
+const OGL = '<a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">Open Government Licence – Canada</a>';
+const NRCAN = `Map © Natural Resources Canada · ${OGL}`;
+
+function nrcanWms(base, layers, version, transparent = false) {
+  return (x, y, z) => {
+    const span = (2 * A) / 2 ** z;
+    const minX = -A + x * span, maxY = A - y * span;
+    const px = Math.round(TILE * RES_SCALE());
+    const p = new URLSearchParams({
+      SERVICE: 'WMS', REQUEST: 'GetMap', VERSION: version,
+      LAYERS: layers, STYLES: '', FORMAT: 'image/png',
+      TRANSPARENT: transparent ? 'TRUE' : 'FALSE',
+      WIDTH: px, HEIGHT: px,
+      [version === '1.3.0' ? 'CRS' : 'SRS']: 'EPSG:3857',
+      BBOX: [minX, maxY - span, minX + span, maxY].map((v) => v.toFixed(2)).join(','),
+    });
+    return `${base}?${p}`;
+  };
+}
+
+const CBMT = nrcanWms('https://maps.geogratis.gc.ca/wms/CBMT', 'CBMT', '1.1.1');
+/* CanVec is NRCan's most detailed topo (wells, cutlines, trails), but the
+   server only draws it from about zoom 9 in; further out it would be blank, so
+   those zooms borrow the Canada Base Map. */
+const CANVEC_FROM = 9;
+const CANVEC = nrcanWms('https://maps.geogratis.gc.ca/wms/canvec_en', 'canvec', '1.3.0');
+
+/* Keys are kept from the old Esri/CARTO set so a saved choice still resolves. */
 export const BASEMAPS = {
   terrain: {
-    label: 'Terrain',
-    url: (x, y, z) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`,
-    max: 19,
-    attrib: 'Map © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, USGS, NOAA',
+    label: 'Base map',
+    url: CBMT,
+    max: 16,
+    attrib: NRCAN,
     dark: false,
   },
   streets: {
-    label: 'Streets',
-    url: (x, y, z) => `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-    max: 20,
-    attrib: 'Map © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    label: 'Topo',
+    url: nrcanWms('https://maps.geogratis.gc.ca/wms/toporama_en', 'WMS-Toporama', '1.1.1'),
+    max: 17,
+    attrib: NRCAN,
+    dark: false,
+  },
+  canvec: {
+    label: 'CanVec',
+    url: (x, y, z) => (z >= CANVEC_FROM ? CANVEC : CBMT)(x, y, z),
+    max: 17,
+    attrib: NRCAN,
     dark: false,
   },
   satellite: {
     label: 'Satellite',
-    url: (x, y, z) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-    max: 19,
-    attrib: 'Imagery © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics',
+    url: (x, y, z) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`,
+    max: 15,
+    attrib: 'Imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2016 by EOX</a> (CC BY 4.0), contains modified Copernicus Sentinel data 2016',
     dark: true,
   },
   light: {
-    label: 'Light',
-    url: (x, y, z) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
-    max: 20,
-    attrib: 'Map © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    label: 'Relief',
+    url: nrcanWms('https://maps.geogratis.gc.ca/wms/elevation_en', 'cdem.color-shaded-relief', '1.3.0'),
+    max: 14,
+    attrib: NRCAN,
     dark: false,
   },
   dark: {
     label: 'Dark',
-    url: (x, y, z) => `https://basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`,
-    max: 20,
-    attrib: 'Map © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    url: CBMT,
+    max: 16,
+    attrib: `${NRCAN} (colours inverted)`,
     dark: true,
+    filter: 'invert(1) hue-rotate(180deg) grayscale(.6) brightness(.9)',
   },
 };
 
@@ -264,7 +305,7 @@ export function staticMapSpec(lat, lon, w, h, z = 6) {
     worldToMercX(left, z), worldToMercY(top + h, z),
     worldToMercX(left + w, z), worldToMercY(top, z),
   ];
-  return { tiles, rain: wmsUrl(RAIN, bbox, w, h), snow: wmsUrl(SNOW, bbox, w, h) };
+  return { tiles, filter: map.filter ?? '', rain: wmsUrl(RAIN, bbox, w, h), snow: wmsUrl(SNOW, bbox, w, h) };
 }
 
 /* ── frame times ──────────────────────────────────── */
@@ -350,7 +391,8 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
 
   host.innerHTML = `
     <div class="rd-map" id="rd-map">
-      <div class="rd-tiles"></div>
+      <div class="rd-tiles rd-back"><div class="rd-back-in"></div></div>
+      <div class="rd-tiles rd-front"></div>
       <div class="rd-frames"></div>
       <canvas class="rd-aurora" id="rd-aurora" hidden></canvas>
       <!-- wind rides above the data overlay and outlives its reloads -->
@@ -418,7 +460,41 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
     </div>`;
 
   const map = host.querySelector('#rd-map');
-  const tileLayer = host.querySelector('.rd-tiles');
+  const tileLayer = host.querySelector('.rd-front');
+  /* The government maps are drawn by a WMS server on request, so a new zoom
+     level takes a second or two to arrive. Until it does, the tiles we already
+     have stay underneath, stretched to the new zoom, instead of the map going
+     blank. `back` maps the backdrop's own pixels to the current zoom's world
+     pixels: world = o + s * own. */
+  const backLayer = host.querySelector('.rd-back-in');
+  const back = { s: 1, ox: 0, oy: 0 };
+  const tileDone = (el) => el.complete || el.dataset.failed;
+  function placeBack(left, top) {
+    backLayer.style.transform =
+      `translate(${back.ox - left}px, ${back.oy - top}px) scale(${back.s})`;
+  }
+  function clearBack() { backLayer.innerHTML = ''; back.s = 1; back.ox = back.oy = 0; }
+  /* Called with f = 2^(new zoom − old zoom) just before the zoom changes. */
+  function keepBack(f) {
+    const tiles = [...tileLayer.children];
+    const ready = tiles.filter((el) => el.complete && el.naturalWidth);
+    if (tiles.length && ready.length >= tiles.length / 2) {
+      // enough of the old view loaded: it becomes the new backdrop
+      backLayer.innerHTML = '';
+      for (const el of ready) {
+        const [, tx, ty] = el.dataset.key.split('/').map(Number);
+        el.style.transform = `translate(${tx * TILE}px, ${ty * TILE}px)`;
+        backLayer.appendChild(el);
+      }
+      back.s = f; back.ox = back.oy = 0;
+    } else {
+      // zooming again before the last zoom arrived: keep the older backdrop
+      back.s *= f; back.ox *= f; back.oy *= f;
+    }
+  }
+  function tileSettled() {
+    if ([...tileLayer.children].every(tileDone)) clearBack();
+  }
   const frameLayer = host.querySelector('.rd-frames');
   const stamp = host.querySelector('#rd-stamp');
   const slider = host.querySelector('#rd-slider');
@@ -510,7 +586,10 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
       img.className = 'rd-tile';
       img.dataset.key = key;
       img.loading = 'eager';
+      img.onload = () => { img.classList.add('in'); tileSettled(); };
+      img.onerror = () => { img.dataset.failed = '1'; tileSettled(); };
       img.src = baseTileUrl(t.wx, t.y, z, map);
+      if (map.filter) img.style.filter = map.filter;
       img.style.transform = `translate(${t.x * TILE - left}px, ${t.y * TILE - top}px)`;
       tileLayer.appendChild(img);
     }
@@ -519,6 +598,7 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
       const [, tx, ty] = el.dataset.key.split('/').map(Number);
       el.style.transform = `translate(${tx * TILE - left}px, ${ty * TILE - top}px)`;
     }
+    placeBack(left, top);
   }
 
   /* The visible extent in degrees, for services that speak lat/lon. */
@@ -1183,6 +1263,7 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
     const max = BASEMAPS[key].max ?? MAX_Z;
     if (z > max) setZoom(max);
     tileLayer.innerHTML = '';
+    clearBack();
     drawTiles();
     updateAttrib();
   }
@@ -1221,6 +1302,7 @@ export function createRadar(host, { lat, lon, tz, focus = null }) {
     const f = 2 ** (nz - z);
     cx = gx * f - ax + W / 2;
     cy = gy * f - ay + H / 2;
+    keepBack(f);
     z = nz;
     auroraCanvas.style.visibility = 'hidden';   // drawn for the old zoom until the view settles
     tileLayer.innerHTML = '';

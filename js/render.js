@@ -643,7 +643,7 @@ export function radarCard(data) {
   const tiles = spec.tiles.map((t) =>
     `<img class="rd-base" src="${t.url}" alt="" loading="lazy" style="
        position:absolute;width:256px;height:256px;inset:auto;
-       left:${t.left}px;top:${t.top}px">`).join('');
+       left:${t.left}px;top:${t.top}px${spec.filter ? `;filter:${spec.filter}` : ''}">`).join('');
 
   return card('Precipitation radar', G.radar, `
     <button class="rd-card-preview" data-open-radar aria-label="Open radar map">

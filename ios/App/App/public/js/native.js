@@ -17,7 +17,7 @@ export const isNative = () => !!cap()?.isNativePlatform?.();
 /* The page does not bundle @capacitor/core, so the friendly registerPlugin()
    API is not here. The native bridge script Capacitor injects still exposes
    nativePromise(plugin, method, options), which is what registerPlugin wraps. */
-function callNative(plugin, method, options) {
+export function callNative(plugin, method, options) {
   const c = cap();
   if (!c) return Promise.reject(new Error('no Capacitor'));
   if (typeof c.nativePromise === 'function') return c.nativePromise(plugin, method, options);
